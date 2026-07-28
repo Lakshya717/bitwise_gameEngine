@@ -1,0 +1,38 @@
+{
+  "name": "rtc-board-framework",
+  "version": "0.1.0",
+  "description": "Deterministic game runtime for board/card games with Classic Indian LudoEngine",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./framework": {
+      "types": "./dist/framework/index.d.ts",
+      "import": "./dist/framework/index.js"
+    },
+    "./games/ludo": {
+      "types": "./dist/games/ludo/index.d.ts",
+      "import": "./dist/games/ludo/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev:gui": "vite examples/ludo-test-gui --port 5173",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9",
+    "vite": "^6.2.2"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}
