@@ -223,8 +223,91 @@ export class GameRuntime {
       phaseId: this.phaseId,
       turnIndex: this.turnManager.getTurnIndex(),
       focusPlayerId: this.turnManager.getFocusPlayerId(),
+      pendingExtraTurn: this.pendingExtraTurn,
       eventLog: this.eventStore.serialize(),
     });
+  }
+
+  /**
+   * Apply authoritative event envelopes from remote host without re-executing actions.
+   */
+  applyRemoteEvents(
+    envelopes: readonly EventEnvelope[],
+  ): Result<Readonly<GameSnapshot>> {
+    if (!this.started) {
+      return err('Game has not started');
+    }
+    if (this.ended) {
+      return err('Game has already ended');
+    }
+    if (envelopes.length === 0) {
+      return ok(this.getSnapshot());
+    }
+
+    let appended: EventEnvelope[];
+    try {
+      appended = this.eventStore.appendEnvelopes(envelopes);
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e));
+    }
+
+    for (const envelope of appended) {
+      this.engine.apply(envelope);
+    }
+
+    const ctx = this.buildContext();
+    this.pluginHost.forEach((p) => p.onEventsAppended?.(appended, ctx));
+
+    this.processTurnDirectives(appended);
+
+    if (this.engine.isTerminal()) {
+      this.ended = true;
+      this.timeManager.pause();
+      const endCtx = this.buildContext();
+      this.pluginHost.forEach((p) =>
+        p.onGameEnded?.(this.engine.getWinners(), endCtx),
+      );
+    }
+
+    const observation = this.buildObservation(appended);
+    this.emit(observation);
+    return ok(observation.snapshot);
+  }
+
+  /**
+   * Restore runtime state from a serialized checkpoint.
+   */
+  static deserializeCheckpoint(
+    data: VersionedData,
+    engine: GameEngine,
+    options?: Omit<GameRuntimeOptions, 'engine' | 'gameId'>,
+  ): GameRuntime {
+    const checkpoint = runtimeCheckpointSerializer.deserialize(data);
+    const eventStore = EventStore.deserialize(checkpoint.eventLog);
+
+    const runtime = new GameRuntime({
+      ...options,
+      engine,
+      gameId: checkpoint.gameId,
+    });
+
+    runtime.started = checkpoint.started;
+    runtime.ended = checkpoint.ended;
+    runtime.phaseId = checkpoint.phaseId;
+    runtime.pendingExtraTurn = checkpoint.pendingExtraTurn ?? false;
+    runtime.eventStore.load(eventStore.getAll());
+    runtime.turnManager.configure(engine.getPlayerSeats());
+    runtime.turnManager.restoreState({
+      focusPlayerId: checkpoint.focusPlayerId,
+      turnIndex: checkpoint.turnIndex,
+    });
+
+    for (const envelope of eventStore.getAll()) {
+      engine.apply(envelope);
+    }
+
+    runtime.pluginHost.attachAll(runtime);
+    return runtime;
   }
 
   private processTurnDirectives(appended: readonly EventEnvelope[]): void {
@@ -329,6 +412,7 @@ interface RuntimeCheckpointData {
   phaseId: string;
   turnIndex: number;
   focusPlayerId: string;
+  pendingExtraTurn?: boolean;
   eventLog: VersionedData;
 }
 

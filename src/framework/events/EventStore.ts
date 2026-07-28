@@ -61,6 +61,31 @@ export class EventStore {
     }
   }
 
+  /**
+   * Append pre-formed envelopes (e.g. from remote authority).
+   * Validates monotonic sequence starting at nextSequence.
+   */
+  appendEnvelopes(envelopes: readonly EventEnvelope[]): EventEnvelope[] {
+    const appended: EventEnvelope[] = [];
+    for (const env of envelopes) {
+      if (env.sequence !== this.nextSequence) {
+        throw new Error(
+          `Event sequence gap: expected ${this.nextSequence}, got ${env.sequence}`,
+        );
+      }
+      if (env.gameId !== this.gameId) {
+        throw new Error(
+          `Event gameId mismatch: expected ${this.gameId}, got ${env.gameId}`,
+        );
+      }
+      const clone = structuredCloneJson(env);
+      this.events.push(clone);
+      this.nextSequence += 1;
+      appended.push(clone);
+    }
+    return appended;
+  }
+
   serialize(): VersionedData {
     return eventLogSerializer.serialize({
       gameId: this.gameId,

@@ -346,4 +346,38 @@ describe('LudoEngine via GameRuntime.submitAction', () => {
     };
     expect(run()).toBe(run());
   });
+
+  it('rotates turns only among active players when playerCount is 2', () => {
+    const engine = new LudoEngine({ random: new ScriptedRandomProvider([1, 1]), playerCount: 2 });
+    const twoPlayerRuntime = new GameRuntime({ engine, gameId: 'two-player' });
+    const snap = twoPlayerRuntime.start();
+
+    expect(snap.focusPlayerId).toBe('red');
+    expect(engine.getPlayerSeats().map((s) => s.id)).toEqual(['red', 'green']);
+
+    const redTurn = twoPlayerRuntime.submitAction({ type: LUDO_ACTION.rollDice });
+    expect(redTurn.ok).toBe(true);
+    if (!redTurn.ok) return;
+    expect(redTurn.value.focusPlayerId).toBe('green');
+
+    const greenTurn = twoPlayerRuntime.submitAction({ type: LUDO_ACTION.rollDice });
+    expect(greenTurn.ok).toBe(true);
+    if (!greenTurn.ok) return;
+    expect(greenTurn.value.focusPlayerId).toBe('red');
+  });
+
+  it('rejects actions from inactive colors', () => {
+    const engine = new LudoEngine({
+      random: new ScriptedRandomProvider([6]),
+      activeColors: ['red', 'green'],
+    });
+    const runtime = new GameRuntime({ engine, gameId: 'inactive' });
+    runtime.start();
+
+    const result = runtime.submitAction({
+      type: LUDO_ACTION.rollDice,
+      playerId: 'yellow',
+    });
+    expect(result.ok).toBe(false);
+  });
 });

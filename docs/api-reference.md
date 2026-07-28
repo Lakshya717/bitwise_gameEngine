@@ -35,6 +35,8 @@ interface GameRuntimeOptions {
 | `registerPlugin(plugin)` | `void` | After construction |
 | `tickClock(nowMs?)` | `void` | Optional turn timeout |
 | `serializeCheckpoint()` | `VersionedData` | For persistence |
+| `applyRemoteEvents(envelopes)` | `Result<Readonly<GameSnapshot>>` | Apply host-authoritative events (multiplayer clients) |
+| `deserializeCheckpoint(data, engine, options?)` | `GameRuntime` | Static factory restoring full runtime state |
 | `replayInto(engine)` | `Readonly<GameSnapshot>` | Replay log into fresh engine |
 
 ### `Action`
@@ -44,6 +46,7 @@ interface Action {
   readonly type: string;
   readonly playerId?: PlayerId;   // defaults to focus player
   readonly payload?: Readonly<Record<string, unknown>>;
+  readonly requestId?: string;   // network dedup; ignored by runtime
 }
 ```
 

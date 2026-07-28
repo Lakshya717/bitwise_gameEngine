@@ -16,6 +16,45 @@ export const LUDO_COLORS: readonly LudoColor[] = [
   'blue',
 ] as const;
 
+const MIN_PLAYERS = 2;
+
+/** First N colors in standard turn order (red → green → yellow → blue). */
+export function defaultActiveLudoColors(playerCount: number): readonly LudoColor[] {
+  if (!Number.isInteger(playerCount) || playerCount < MIN_PLAYERS || playerCount > LUDO_COLORS.length) {
+    throw new Error(`playerCount must be an integer from ${MIN_PLAYERS} to ${LUDO_COLORS.length}`);
+  }
+  return LUDO_COLORS.slice(0, playerCount);
+}
+
+/** Preserve canonical turn order; reject unknown or duplicate colors. */
+export function normalizeActiveLudoColors(colors: readonly LudoColor[]): readonly LudoColor[] {
+  if (colors.length < MIN_PLAYERS) {
+    throw new Error(`At least ${MIN_PLAYERS} active colors are required`);
+  }
+  const unique = new Set(colors);
+  if (unique.size !== colors.length) {
+    throw new Error('activeColors must not contain duplicates');
+  }
+  const ordered = LUDO_COLORS.filter((color) => unique.has(color));
+  if (ordered.length !== colors.length) {
+    throw new Error('activeColors contains unknown Ludo colors');
+  }
+  return ordered;
+}
+
+export function resolveActiveLudoColors(options: {
+  activeColors?: readonly LudoColor[];
+  playerCount?: number;
+}): readonly LudoColor[] {
+  if (options.activeColors) {
+    return normalizeActiveLudoColors(options.activeColors);
+  }
+  if (options.playerCount !== undefined) {
+    return defaultActiveLudoColors(options.playerCount);
+  }
+  return LUDO_COLORS;
+}
+
 export const COLOR_ROW: Record<LudoColor, number> = {
   red: 0,
   green: 1,

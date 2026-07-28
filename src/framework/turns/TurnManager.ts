@@ -75,4 +75,20 @@ export class TurnManager {
     this.extraTurnsPending = 0;
     this.eliminated.clear();
   }
+
+  /**
+   * Restore focus and turn index from a checkpoint (extra turns not persisted).
+   */
+  restoreState(options: {
+    focusPlayerId: PlayerId;
+    turnIndex: number;
+  }): void {
+    const idx = this.seats.findIndex((s) => s.id === options.focusPlayerId);
+    if (idx < 0) {
+      throw new Error(`Unknown focus player: ${options.focusPlayerId}`);
+    }
+    this.focusIndex = idx;
+    this.turnIndex = options.turnIndex;
+    this.extraTurnsPending = 0;
+  }
 }

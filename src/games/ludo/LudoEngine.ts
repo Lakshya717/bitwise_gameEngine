@@ -16,8 +16,8 @@ import { deepFreeze, structuredCloneJson } from '../../framework/serialization/i
 import { Board } from './domain/Board.js';
 import { Dice } from './domain/Dice.js';
 import {
-  LUDO_COLORS,
   MAX_CONSECUTIVE_SIXES,
+  resolveActiveLudoColors,
   type LudoColor,
 } from './domain/LogicalMap.js';
 import type { TokenPos } from './domain/Token.js';
@@ -26,6 +26,10 @@ import { LUDO_ACTION, LUDO_EVENT, LUDO_PHASE } from './actions/types.js';
 export interface LudoEngineOptions {
   random: RandomProvider;
   playerNames?: Partial<Record<LudoColor, string>>;
+  /** Subset of colors in this match; default all four. */
+  activeColors?: readonly LudoColor[];
+  /** Shorthand for first N colors in turn order (2–4). Ignored when activeColors is set. */
+  playerCount?: number;
 }
 
 interface LudoInternalState {
@@ -50,11 +54,16 @@ export class LudoEngine implements GameEngine {
   private readonly board = new Board();
   private readonly dice: Dice;
   private readonly seats: PlayerSeat[];
+  private readonly activeColors: readonly LudoColor[];
   private state: LudoInternalState = this.freshState();
 
   constructor(options: LudoEngineOptions) {
     this.dice = new Dice(options.random);
-    this.seats = LUDO_COLORS.map((color, order) => ({
+    this.activeColors = resolveActiveLudoColors({
+      ...(options.activeColors ? { activeColors: options.activeColors } : {}),
+      ...(options.playerCount !== undefined ? { playerCount: options.playerCount } : {}),
+    });
+    this.seats = this.activeColors.map((color, order) => ({
       id: color,
       displayName: options.playerNames?.[color] ?? capitalize(color),
       order,
@@ -74,7 +83,7 @@ export class LudoEngine implements GameEngine {
   createInitialEvents(): DomainEvent[] {
     return [
       domainEvent(LUDO_EVENT.gameStarted, {
-        colors: [...LUDO_COLORS],
+        colors: [...this.activeColors],
         map: this.board.getLogicalMapMeta(),
       }),
     ];
@@ -82,7 +91,7 @@ export class LudoEngine implements GameEngine {
 
   validateAction(action: Action, ctx: EngineContext): Result<void> {
     const playerId = action.playerId ?? ctx.focusPlayerId;
-    if (!isLudoColor(playerId)) {
+    if (!isLudoColor(playerId, this.activeColors)) {
       return err(`Unknown player: ${playerId}`);
     }
 
@@ -381,6 +390,6 @@ function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-function isLudoColor(id: string): id is LudoColor {
-  return (LUDO_COLORS as readonly string[]).includes(id);
+function isLudoColor(id: string, activeColors: readonly LudoColor[]): id is LudoColor {
+  return activeColors.includes(id as LudoColor);
 }

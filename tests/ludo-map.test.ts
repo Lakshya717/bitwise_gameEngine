@@ -6,8 +6,11 @@ import {
   START_INDEX,
   STAR_INDICES,
   TRACK_LENGTH,
+  defaultActiveLudoColors,
   isSafeTrackIndex,
   lastTrackIndexBeforeHome,
+  normalizeActiveLudoColors,
+  resolveActiveLudoColors,
 } from '../src/games/ludo/domain/LogicalMap.js';
 
 describe('LogicalMap', () => {
@@ -33,6 +36,13 @@ describe('LogicalMap', () => {
       expect(isSafeTrackIndex(s)).toBe(true);
     }
     expect(isSafeTrackIndex(2)).toBe(false);
+  });
+
+  it('resolves active colors from playerCount or explicit list', () => {
+    expect(defaultActiveLudoColors(2)).toEqual(['red', 'green']);
+    expect(normalizeActiveLudoColors(['green', 'red'])).toEqual(['red', 'green']);
+    expect(resolveActiveLudoColors({ playerCount: 3 })).toEqual(['red', 'green', 'yellow']);
+    expect(resolveActiveLudoColors({ activeColors: ['blue', 'red'] })).toEqual(['red', 'blue']);
   });
 });
 

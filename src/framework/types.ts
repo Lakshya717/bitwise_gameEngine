@@ -22,6 +22,8 @@ export interface Action {
   readonly type: string;
   readonly playerId?: PlayerId;
   readonly payload?: Readonly<Record<string, unknown>>;
+  /** Network-layer deduplication id; ignored by runtime. */
+  readonly requestId?: string;
 }
 
 export interface DomainEvent {

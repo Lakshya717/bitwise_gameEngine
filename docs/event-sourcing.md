@@ -127,10 +127,24 @@ Consumers must treat both as read-only. Never hold references expecting mutation
 ```ts
 const checkpoint = runtime.serializeCheckpoint();
 // VersionedData: framework.RuntimeCheckpoint
-// Contains: gameId, phaseId, focusPlayerId, eventLog (framework.EventLog)
+// Contains: gameId, phaseId, focusPlayerId, turnIndex, eventLog (framework.EventLog)
+
+const restored = GameRuntime.deserializeCheckpoint(checkpoint, freshEngine);
 ```
 
-Restore path is not yet implemented as a public `GameRuntime.deserialize` — agents adding persistence should rebuild via `EventStore.load` + replay pattern documented in [development-guide.md](development-guide.md).
+## Multiplayer sync (host-authoritative)
+
+For P2P layers wrapping this runtime:
+
+| Role | API |
+|------|-----|
+| **Host** | `submitAction` → broadcast `observation.appendedEvents` |
+| **Client** | `applyRemoteEvents(envelopes)` — never call `submitAction` for remote play |
+| **Late join / reconnect** | `deserializeCheckpoint` or catch-up via missing envelopes |
+
+Clients call `start()` locally after `game.start` (same `gameId` + engine config), then apply deltas from sequence `> 0`. Initial sequence-0 events are not re-broadcast.
+
+`applyRemoteEvents` validates monotonic `sequence` and processes `turnDirective` identically to `submitAction`.
 
 ## `apply` must mirror `execute`
 
