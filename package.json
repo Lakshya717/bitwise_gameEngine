@@ -1,5 +1,5 @@
 {
-  "name": "rtc-board-framework",
+  "name": "@bitwise/game-engine",
   "version": "0.1.0",
   "description": "Deterministic game runtime for board/card games with Classic Indian LudoEngine",
   "type": "module",

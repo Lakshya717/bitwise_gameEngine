@@ -55,8 +55,8 @@ Only these entry points are intended for external use:
 
 | Import path | Exports |
 |-------------|---------|
-| `rtc-board-framework` | framework + ludo barrel |
-| `rtc-board-framework/framework` | `GameRuntime`, types, RNG, serialization |
-| `rtc-board-framework/games/ludo` | `LudoEngine`, `LUDO_ACTION`, map constants |
+| `@bitwise/game-engine` | framework + ludo barrel |
+| `@bitwise/game-engine/framework` | `GameRuntime`, types, RNG, serialization |
+| `@bitwise/game-engine/games/ludo` | `LudoEngine`, `LUDO_ACTION`, map constants |
 
 Everything under `src/games/ludo/domain/` is **internal** unless explicitly re-exported from `src/games/ludo/index.ts`.

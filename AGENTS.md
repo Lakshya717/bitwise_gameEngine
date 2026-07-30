@@ -14,7 +14,7 @@ This file is the **primary entry point** for AI agents (Cursor, Codex, etc.) wor
 | Tests | `tests/` | Vitest unit + integration tests |
 | Docs | `docs/` | Full reference (see [docs/README.md](docs/README.md)) |
 
-**Package name (npm):** `rtc-board-framework`  
+**Package name (npm):** `@bitwise/game-engine`  
 **Repo folder:** `bitwise_gameEngine`
 
 ## Non-negotiable design rules
@@ -23,7 +23,7 @@ This file is the **primary entry point** for AI agents (Cursor, Codex, etc.) wor
 2. **Event sourcing:** the append-only event log is canonical. Snapshots are projections from replaying events through `GameEngine.apply`.
 3. **`LudoEngine` owns the entire game.** The board (`Board`) is an internal domain object, not a framework plugin.
 4. **Dice/RNG belongs inside game engines** via injected `RandomProvider`. There is no `DicePlugin` in the framework.
-5. **Framework has zero knowledge** of WebRTC, networking, multiplayer sync, or backends. A higher layer will wrap this later.
+5. **Framework has zero knowledge** of WebRTC, networking, or multiplayer sync. The sibling repo [`bitwise_webRTC`](../bitwise_webRTC) wraps this layer — see its [AGENTS.md](../bitwise_webRTC/AGENTS.md).
 6. **Strict encapsulation:** never return mutable internal aggregates to consumers. Use `deepFreeze` on snapshots.
 7. **Framework never imports games.** Games import framework contracts only.
 
@@ -71,6 +71,7 @@ submitAction(action)
 |------|------------|
 | Add a new game | [docs/development-guide.md](docs/development-guide.md) § "Adding a new game" |
 | Change Ludo rules / movement | `src/games/ludo/domain/ClassicRules.ts`, `Board.ts` |
+| Change physical board mapping (15×15) | `src/games/ludo/domain/PhysicalMap.ts` |
 | Change Ludo turn flow / events | `src/games/ludo/LudoEngine.ts`, `actions/types.ts` |
 | Change turn fairness / phases | `src/framework/runtime/GameRuntime.ts`, `turns/TurnManager.ts` |
 | Change event log / replay | `src/framework/events/EventStore.ts` |
@@ -81,7 +82,8 @@ submitAction(action)
 ## Ludo quick reference
 
 - **Actions:** `ludo.rollDice` (phase `roll`), `ludo.moveToken` + `{ tokenId }` (phase `move`)
-- **Players:** `red` → `green` → `yellow` → `blue` (turn order)
+- **Players:** `red` → `green` → `yellow` → `blue` (turn order when all four active)
+- **Variable players:** `LudoEngine({ playerCount: 2 })` or `{ activeColors: ['red', 'green'] }` — only those colors get seats and turns
 - **Track:** 52 cells; exits at 0/13/26/39; starts at 1/14/27/40; stars at 9/22/35/48
 - **Home stretch:** 5 tiles per color, separate from the 52-loop
 - **Rules:** see [docs/rules-classic-indian.md](docs/rules-classic-indian.md)
@@ -125,7 +127,7 @@ submitAction(action)
 
 ## Out of scope (do not implement here)
 
-- WebRTC / networking / multiplayer sync
-- Production GUI / 2D board rendering
+- WebRTC / networking / multiplayer sync (see [`bitwise_webRTC`](../bitwise_webRTC))
+- Production GUI / 2D board rendering — note: the *pure* 15×15 coordinate projection lives here (`src/games/ludo/domain/PhysicalMap.ts`); pixels, themes, and DOM stay in consumer apps
 - Backend services / persistence beyond serialization helpers
 - Non–Classic-Indian Ludo variants (unless explicitly requested)

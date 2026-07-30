@@ -8,7 +8,7 @@ Complete public contract. Internal domain types are intentionally omitted.
 
 ## Framework
 
-Import: `rtc-board-framework/framework` or `src/framework/index.js`
+Import: `@bitwise/game-engine/framework` or `src/framework/index.js`
 
 ### `GameRuntime`
 
@@ -157,7 +157,7 @@ Lifecycle hooks: `onAttach`, `onDetach`, `onTurnStart`, `onTurnEnd`, `onPhaseCha
 
 ## Ludo
 
-Import: `rtc-board-framework/games/ludo` or `src/games/ludo/index.js`
+Import: `@bitwise/game-engine/games/ludo` or `src/games/ludo/index.js`
 
 ### `LudoEngine`
 

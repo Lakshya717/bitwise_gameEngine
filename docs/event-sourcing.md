@@ -60,7 +60,7 @@ Domain events (`DomainEvent`) are pre-envelope: same fields except `sequence`, `
 Helper to create domain events:
 
 ```ts
-import { domainEvent } from 'rtc-board-framework/framework';
+import { domainEvent } from '@bitwise/game-engine/framework';
 
 domainEvent('ludo.diceRolled', { playerId: 'red', face: 6 }, {
   turnDirective: { grantExtraTurn: true },

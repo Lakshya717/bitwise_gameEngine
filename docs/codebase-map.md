@@ -144,7 +144,9 @@ Complete game implementation. Implements `GameEngine`.
 
 ### `LudoEngine.ts`
 
-**Single public class for the game.** Owns:
+**Single public class for the game.** Constructor options: `random`, `playerNames?`, `activeColors?`, `playerCount?` (2–4 players; default all four). `getPlayerSeats()` returns only active colors — drives `TurnManager` rotation.
+
+Owns:
 
 - `Board` (private)
 - `Dice` (private, uses injected `RandomProvider`)
@@ -179,7 +181,7 @@ LUDO_PHASE:  roll | move
 - `START_INDEX`: red 1, green 14, yellow 27, blue 40
 - `STAR_INDICES`: 9, 22, 35, 48
 - `HOME_LENGTH`: 5
-- Helpers: `isSafeTrackIndex`, `lastTrackIndexBeforeHome`, `trackDistance`
+- `defaultActiveLudoColors(playerCount)`, `normalizeActiveLudoColors`, `resolveActiveLudoColors`
 
 ### `domain/Token.ts`
 

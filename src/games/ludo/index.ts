@@ -14,3 +14,18 @@ export {
   resolveActiveLudoColors,
 } from './domain/LogicalMap.js';
 export type { LudoColor } from './domain/LogicalMap.js';
+export {
+  PHYSICAL_BOARD_SIZE,
+  TRACK_CELLS,
+  HOME_CELLS,
+  YARD_BOUNDS,
+  CENTER_BOUNDS,
+  trackCell,
+  homeCell,
+  yardSpots,
+  finishAnchor,
+  cellForTokenPos,
+  movePath,
+} from './domain/PhysicalMap.js';
+export type { BoardCell, YardBounds } from './domain/PhysicalMap.js';
+export type { TokenPos } from './domain/Token.js';
