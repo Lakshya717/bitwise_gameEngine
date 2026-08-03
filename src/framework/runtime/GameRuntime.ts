@@ -16,10 +16,14 @@ import type {
   GameSnapshot,
   Observation,
   ObservationListener,
+  PlayerId,
   Result,
   RuntimePlugin,
 } from '../types.js';
 import { err, ok } from '../types.js';
+
+/** Default disconnect hold duration (5 minutes). Callers may override via options. */
+export const DEFAULT_DISCONNECT_HOLD_MS = 300_000;
 
 export interface GameRuntimeOptions {
   gameId?: string;
@@ -27,6 +31,11 @@ export interface GameRuntimeOptions {
   plugins?: RuntimePlugin[];
   perPlayerMs?: number | null;
   perTurnMs?: number | null;
+  /**
+   * Wall-clock hold after `markPlayerDisconnected` before auto-abandon.
+   * Defaults to {@link DEFAULT_DISCONNECT_HOLD_MS}.
+   */
+  disconnectHoldMs?: number;
   now?: () => number;
 }
 
@@ -66,6 +75,7 @@ export class GameRuntime {
     this.timeManager.configure({
       perPlayerMs: options.perPlayerMs ?? null,
       perTurnMs: options.perTurnMs ?? null,
+      disconnectHoldMs: options.disconnectHoldMs ?? DEFAULT_DISCONNECT_HOLD_MS,
       playerIds: this.engine.getPlayerSeats().map((s) => s.id),
     });
   }
@@ -132,6 +142,9 @@ export class GameRuntime {
     if (actor !== ctx.focusPlayerId) {
       return err(`It is not ${actor}'s turn (focus: ${ctx.focusPlayerId})`);
     }
+    if (this.turnManager.isEliminated(actor)) {
+      return err(`Player ${actor} is eliminated`);
+    }
 
     const validation = this.engine.validateAction(
       { ...action, playerId: actor },
@@ -172,6 +185,104 @@ export class GameRuntime {
     return ok(observation.snapshot);
   }
 
+  /**
+   * Start or restart the disconnect hold for a player. Host should call
+   * {@link tickClock} so expiry triggers {@link abandonPlayer}.
+   */
+  markPlayerDisconnected(playerId: PlayerId, nowMs?: number): void {
+    if (!this.started || this.ended) {
+      return;
+    }
+    if (this.turnManager.isEliminated(playerId)) {
+      return;
+    }
+    if (!this.engine.getPlayerSeats().some((s) => s.id === playerId)) {
+      return;
+    }
+    this.timeManager.markDisconnected(playerId, nowMs ?? this.nowFn());
+    this.emit(this.buildObservation([]));
+  }
+
+  /** Cancel a pending disconnect hold (e.g. player reconnected). */
+  clearPlayerDisconnected(playerId: PlayerId): void {
+    this.timeManager.clearDisconnected(playerId);
+    if (this.started) {
+      this.emit(this.buildObservation([]));
+    }
+  }
+
+  /**
+   * Remove a player from the match: engine yards non-finished pieces, seat is
+   * eliminated from turn order, and last remaining seat wins when applicable.
+   */
+  abandonPlayer(
+    playerId: PlayerId,
+    reason: 'disconnect_timeout' | 'host_kick' | string,
+  ): Result<Readonly<GameSnapshot>> {
+    if (!this.started) {
+      return err('Game has not started');
+    }
+    if (this.ended) {
+      return err('Game has already ended');
+    }
+    if (!this.engine.getPlayerSeats().some((s) => s.id === playerId)) {
+      return err(`Unknown player: ${playerId}`);
+    }
+    if (this.turnManager.isEliminated(playerId)) {
+      return err(`Player ${playerId} is already eliminated`);
+    }
+
+    const focusBefore = this.turnManager.getFocusPlayerId();
+    const remainingActivePlayerIds = this.turnManager
+      .getActivePlayerIds()
+      .filter((id) => id !== playerId);
+
+    if (remainingActivePlayerIds.length === 0) {
+      return err('Cannot abandon the last remaining player');
+    }
+
+    const ctx = this.buildContext();
+    let domainEvents;
+    try {
+      domainEvents = this.engine.createAbandonEvents(playerId, reason, ctx, {
+        remainingActivePlayerIds,
+      });
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e));
+    }
+
+    const now = this.nowFn();
+    const appended = this.eventStore.append(domainEvents, now);
+    for (const envelope of appended) {
+      this.engine.apply(envelope);
+    }
+
+    this.timeManager.clearDisconnected(playerId);
+    this.pendingExtraTurn = false;
+    this.turnManager.eliminate(playerId);
+
+    this.pluginHost.forEach((p) => p.onEventsAppended?.(appended, ctx));
+
+    if (this.engine.isTerminal()) {
+      this.ended = true;
+      this.timeManager.pause();
+      const endCtx = this.buildContext();
+      this.pluginHost.forEach((p) =>
+        p.onGameEnded?.(this.engine.getWinners(), endCtx),
+      );
+    } else if (this.turnManager.getFocusPlayerId() !== focusBefore) {
+      // Focus moved because the abandoned seat had the turn.
+      this.phaseId = this.requirePhase(0).id;
+      const nextCtx = this.buildContext();
+      this.timeManager.startTurn(nextCtx.focusPlayerId, now);
+      this.pluginHost.forEach((p) => p.onTurnStart?.(nextCtx));
+    }
+
+    const observation = this.buildObservation(appended);
+    this.emit(observation);
+    return ok(observation.snapshot);
+  }
+
   getSnapshot(): Readonly<GameSnapshot> {
     return deepFreeze(structuredCloneJson(this.project()));
   }
@@ -190,7 +301,16 @@ export class GameRuntime {
   tickClock(nowMs?: number): void {
     const now = nowMs ?? this.nowFn();
     const result = this.timeManager.tick(now);
-    if (result.turnExpired && !this.ended) {
+
+    for (const playerId of result.disconnectExpiredPlayerIds) {
+      if (this.ended) {
+        break;
+      }
+      this.abandonPlayer(playerId, 'disconnect_timeout');
+    }
+
+    // Re-check after abandons (abandon of focus resets the turn deadline).
+    if (!this.ended && this.timeManager.isTurnExpired(now)) {
       this.advanceTurn();
       this.emit(this.buildObservation([]));
     }
@@ -207,10 +327,12 @@ export class GameRuntime {
     const ctx = this.buildContext();
     return deepFreeze(
       structuredCloneJson(
-        targetEngine.projectSnapshot({
-          ...ctx,
-          // Use runtime focus/phase for observation alignment
-        }),
+        this.enrichSnapshot(
+          targetEngine.projectSnapshot({
+            ...ctx,
+          }),
+          ctx.now,
+        ),
       ),
     );
   }
@@ -224,6 +346,9 @@ export class GameRuntime {
       turnIndex: this.turnManager.getTurnIndex(),
       focusPlayerId: this.turnManager.getFocusPlayerId(),
       pendingExtraTurn: this.pendingExtraTurn,
+      eliminatedPlayerIds: this.turnManager.getEliminatedPlayerIds(),
+      disconnectHolds: this.timeManager.serializeDisconnectHolds(),
+      disconnectHoldMs: this.timeManager.getDisconnectHoldMs(),
       eventLog: this.eventStore.serialize(),
     });
   }
@@ -289,6 +414,10 @@ export class GameRuntime {
       ...options,
       engine,
       gameId: checkpoint.gameId,
+      disconnectHoldMs:
+        options?.disconnectHoldMs ??
+        checkpoint.disconnectHoldMs ??
+        DEFAULT_DISCONNECT_HOLD_MS,
     });
 
     runtime.started = checkpoint.started;
@@ -300,7 +429,11 @@ export class GameRuntime {
     runtime.turnManager.restoreState({
       focusPlayerId: checkpoint.focusPlayerId,
       turnIndex: checkpoint.turnIndex,
+      eliminatedPlayerIds: checkpoint.eliminatedPlayerIds ?? [],
     });
+    runtime.timeManager.restoreDisconnectHolds(
+      checkpoint.disconnectHolds ?? [],
+    );
 
     for (const envelope of eventStore.getAll()) {
       engine.apply(envelope);
@@ -373,8 +506,19 @@ export class GameRuntime {
     };
   }
 
+  private enrichSnapshot(base: GameSnapshot, nowMs: number): GameSnapshot {
+    return {
+      ...base,
+      eliminatedPlayerIds: this.turnManager.getEliminatedPlayerIds(),
+      disconnectHolds: this.timeManager.getDisconnectHolds(nowMs),
+    };
+  }
+
   private project(): GameSnapshot {
-    return this.engine.projectSnapshot(this.buildContext());
+    return this.enrichSnapshot(
+      this.engine.projectSnapshot(this.buildContext()),
+      this.nowFn(),
+    );
   }
 
   private buildObservation(
@@ -413,6 +557,9 @@ interface RuntimeCheckpointData {
   turnIndex: number;
   focusPlayerId: string;
   pendingExtraTurn?: boolean;
+  eliminatedPlayerIds?: string[];
+  disconnectHolds?: Array<{ playerId: string; deadlineMs: number }>;
+  disconnectHoldMs?: number;
   eventLog: VersionedData;
 }
 

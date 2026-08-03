@@ -11,6 +11,7 @@ export const LUDO_EVENT = {
   tokenCaptured: 'ludo.tokenCaptured',
   tokenFinished: 'ludo.tokenFinished',
   playerWon: 'ludo.playerWon',
+  playerAbandoned: 'ludo.playerAbandoned',
   phaseHint: 'ludo.phaseHint',
 } as const;
 

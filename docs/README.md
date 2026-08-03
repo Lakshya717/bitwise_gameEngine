@@ -23,6 +23,7 @@ Standard documentation for humans and AI agents. **Agents: start at [../AGENTS.m
 | [event-sourcing.md](event-sourcing.md) | Implementers | Event log, replay, determinism |
 | [serialization.md](serialization.md) | Implementers | Versioned payloads, migrations |
 | [api-reference.md](api-reference.md) | Consumers | `GameRuntime`, `GameEngine`, Ludo actions |
+| [midgame-disconnect-abandon.md](midgame-disconnect-abandon.md) | Consumers / host | Disconnect hold clock, abandon semantics |
 | [mental-model.md](mental-model.md) | Game/UI | 4×52 logical grid, token positions |
 | [rules-classic-indian.md](rules-classic-indian.md) | Game | Classic Indian Ludo rules |
 | [temp-gui.md](temp-gui.md) | UI | Disposable test GUI |

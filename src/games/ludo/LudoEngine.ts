@@ -1,4 +1,5 @@
 import type {
+  AbandonPlayerOptions,
   Action,
   DomainEvent,
   EngineContext,
@@ -6,6 +7,7 @@ import type {
   GameEngine,
   GameSnapshot,
   PhaseDefinition,
+  PlayerId,
   PlayerSeat,
   RandomProvider,
   Result,
@@ -137,6 +139,43 @@ export class LudoEngine implements GameEngine {
     throw new Error(`Unknown action: ${action.type}`);
   }
 
+  createAbandonEvents(
+    playerId: PlayerId,
+    reason: string,
+    ctx: EngineContext,
+    options: AbandonPlayerOptions,
+  ): DomainEvent[] {
+    if (!isLudoColor(playerId, this.activeColors)) {
+      throw new Error(`Unknown player: ${playerId}`);
+    }
+
+    const tokensReturnedToYard = this.board
+      .getTokensByColor(playerId)
+      .filter((t) => !t.isFinished())
+      .map((t) => t.id);
+
+    const events: DomainEvent[] = [
+      domainEvent(LUDO_EVENT.playerAbandoned, {
+        playerId,
+        reason,
+        tokensReturnedToYard,
+        clearTurnState: playerId === ctx.focusPlayerId,
+      }),
+    ];
+
+    if (options.remainingActivePlayerIds.length === 1) {
+      const winnerId = options.remainingActivePlayerIds[0]!;
+      events.push(
+        domainEvent(LUDO_EVENT.playerWon, {
+          playerId: winnerId,
+          reason: 'last_player_standing',
+        }),
+      );
+    }
+
+    return events;
+  }
+
   apply(event: EventEnvelope): void {
     switch (event.type) {
       case LUDO_EVENT.gameStarted:
@@ -189,6 +228,22 @@ export class LudoEngine implements GameEngine {
         break;
       }
 
+      case LUDO_EVENT.playerAbandoned: {
+        const playerId = event.payload['playerId'] as LudoColor;
+        for (const token of this.board.getTokensByColor(playerId)) {
+          if (!token.isFinished()) {
+            this.board.setTokenPosition(token.id, { kind: 'yard' });
+          }
+        }
+        if (event.payload['clearTurnState'] === true) {
+          this.state.diceFace = null;
+          this.state.legalMoves = [];
+          this.state.consecutiveSixes = 0;
+          this.dice.clear();
+        }
+        break;
+      }
+
       case LUDO_EVENT.playerWon: {
         const playerId = event.payload['playerId'] as string;
         if (!this.state.winners.includes(playerId)) {
@@ -234,6 +289,9 @@ export class LudoEngine implements GameEngine {
       terminal: this.isTerminal(),
       winners: [...this.state.winners],
       players: this.seats,
+      // Runtime enriches these; engine projection uses empty defaults.
+      eliminatedPlayerIds: [],
+      disconnectHolds: [],
       game,
     });
   }

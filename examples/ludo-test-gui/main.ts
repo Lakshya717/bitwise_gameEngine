@@ -256,6 +256,8 @@ renderControls({
   terminal: false,
   winners: [],
   players: [],
+  eliminatedPlayerIds: [],
+  disconnectHolds: [],
   game: { tokens: [], legalMoves: [], diceFace: null },
 });
 log('Ready — press Start game');

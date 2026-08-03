@@ -1,5 +1,7 @@
 export type {
   Action,
+  AbandonPlayerOptions,
+  DisconnectHoldSnapshot,
   DomainEvent,
   EngineContext,
   EventEnvelope,
@@ -31,8 +33,12 @@ export type { VersionedData, SerializableType, MigrationFn } from './serializati
 export { EventStore, domainEvent, eventLogSerializer } from './events/EventStore.js';
 export { TurnManager } from './turns/TurnManager.js';
 export { TimeManager } from './time/TimeManager.js';
+export type {
+  DisconnectHoldState,
+  DisconnectHoldView,
+} from './time/TimeManager.js';
 export { PluginHost } from './plugins/PluginHost.js';
-export { GameRuntime } from './runtime/GameRuntime.js';
+export { GameRuntime, DEFAULT_DISCONNECT_HOLD_MS } from './runtime/GameRuntime.js';
 export type { GameRuntimeOptions } from './runtime/GameRuntime.js';
 export {
   SeededRandomProvider,

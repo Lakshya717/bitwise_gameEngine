@@ -19,6 +19,8 @@ interface GameRuntimeOptions {
   plugins?: RuntimePlugin[];
   perPlayerMs?: number | null;
   perTurnMs?: number | null;
+  /** Wall-clock disconnect hold before auto-abandon. Default `300_000`. */
+  disconnectHoldMs?: number;
   now?: () => number;
 }
 ```
@@ -26,18 +28,25 @@ interface GameRuntimeOptions {
 | Method | Returns | Notes |
 |--------|---------|-------|
 | `start()` | `Readonly<GameSnapshot>` | Idempotent guard; emits initial events |
-| `submitAction(action)` | `Result<Readonly<GameSnapshot>>` | **Only command entry** |
+| `submitAction(action)` | `Result<Readonly<GameSnapshot>>` | Primary in-game command entry |
+| `markPlayerDisconnected(playerId, nowMs?)` | `void` | Start/restart disconnect hold |
+| `clearPlayerDisconnected(playerId)` | `void` | Cancel hold (e.g. reconnect) |
+| `abandonPlayer(playerId, reason)` | `Result<Readonly<GameSnapshot>>` | Yard + eliminate; may end game |
 | `getSnapshot()` | `Readonly<GameSnapshot>` | Deep-frozen clone |
 | `getEventLog()` | `readonly EventEnvelope[]` | Cloned envelopes |
 | `subscribe(listener)` | `() => void` | Unsubscribe function |
 | `getGameId()` | `string` | |
 | `isStarted()` / `isEnded()` | `boolean` | |
 | `registerPlugin(plugin)` | `void` | After construction |
-| `tickClock(nowMs?)` | `void` | Optional turn timeout |
+| `tickClock(nowMs?)` | `void` | Turn timeout **and** disconnect-hold expiry |
 | `serializeCheckpoint()` | `VersionedData` | For persistence |
 | `applyRemoteEvents(envelopes)` | `Result<Readonly<GameSnapshot>>` | Apply host-authoritative events (multiplayer clients) |
 | `deserializeCheckpoint(data, engine, options?)` | `GameRuntime` | Static factory restoring full runtime state |
 | `replayInto(engine)` | `Readonly<GameSnapshot>` | Replay log into fresh engine |
+
+Constant: `DEFAULT_DISCONNECT_HOLD_MS = 300_000`.
+
+Mid-game disconnect/abandon details: [midgame-disconnect-abandon.md](midgame-disconnect-abandon.md).
 
 ### `Action`
 
@@ -72,6 +81,12 @@ interface GameSnapshot {
   readonly terminal: boolean;
   readonly winners: readonly PlayerId[];
   readonly players: readonly PlayerSeat[];
+  readonly eliminatedPlayerIds: readonly PlayerId[];
+  readonly disconnectHolds: readonly {
+    readonly playerId: PlayerId;
+    readonly deadlineMs: number;
+    readonly remainingMs: number;
+  }[];
   readonly game: Readonly<Record<string, unknown>>;  // game-specific
 }
 ```
@@ -102,6 +117,12 @@ interface GameEngine {
   createInitialEvents(): DomainEvent[];
   validateAction(action: Action, ctx: EngineContext): Result<void>;
   execute(action: Action, ctx: EngineContext): DomainEvent[];
+  createAbandonEvents(
+    playerId: PlayerId,
+    reason: string,
+    ctx: EngineContext,
+    options: { remainingActivePlayerIds: readonly PlayerId[] },
+  ): DomainEvent[];
   apply(event: EventEnvelope): void;
   projectSnapshot(ctx: EngineContext): GameSnapshot;
   isTerminal(): boolean;
@@ -254,7 +275,8 @@ See [event-sourcing.md](event-sourcing.md) for envelope format.
 | `ludo.tokenMoved` | `playerId`, `tokenId`, `from`, `to`, `isSix` | — |
 | `ludo.tokenCaptured` | `tokenId`, `byTokenId`, `byPlayerId` | `grantExtraTurn` |
 | `ludo.tokenFinished` | `tokenId`, `playerId` | — |
-| `ludo.playerWon` | `playerId` | — |
+| `ludo.playerWon` | `playerId`, `reason?` | — |
+| `ludo.playerAbandoned` | `playerId`, `reason`, `tokensReturnedToYard`, `clearTurnState` | — |
 
 Move actions always end with `ludo.phaseHint` + `endTurn`.
 

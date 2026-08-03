@@ -77,6 +77,13 @@ export interface EngineContext {
   readonly now: number;
 }
 
+/** Disconnect hold exposed on snapshots for UI / host tooling. */
+export interface DisconnectHoldSnapshot {
+  readonly playerId: PlayerId;
+  readonly deadlineMs: number;
+  readonly remainingMs: number;
+}
+
 export interface GameSnapshot {
   readonly schemaVersion: number;
   readonly gameId: string;
@@ -88,6 +95,10 @@ export interface GameSnapshot {
   readonly terminal: boolean;
   readonly winners: readonly PlayerId[];
   readonly players: readonly PlayerSeat[];
+  /** Seats removed from turn order (abandon / kick). */
+  readonly eliminatedPlayerIds: readonly PlayerId[];
+  /** Players currently on a disconnect hold (not yet abandoned). */
+  readonly disconnectHolds: readonly DisconnectHoldSnapshot[];
   readonly game: Readonly<Record<string, unknown>>;
 }
 
@@ -99,6 +110,11 @@ export interface Observation {
   readonly appendedEvents: readonly EventEnvelope[];
 }
 
+export interface AbandonPlayerOptions {
+  /** Active seats that will remain after this abandon (excludes the abandoned player). */
+  readonly remainingActivePlayerIds: readonly PlayerId[];
+}
+
 export interface GameEngine {
   readonly id: string;
   readonly schemaVersion: number;
@@ -108,6 +124,16 @@ export interface GameEngine {
   createInitialEvents(): DomainEvent[];
   validateAction(action: Action, ctx: EngineContext): Result<void>;
   execute(action: Action, ctx: EngineContext): DomainEvent[];
+  /**
+   * Build domain events for a mid-game abandon (disconnect timeout, host kick, etc.).
+   * When exactly one seat remains, engines should emit a win event for that seat.
+   */
+  createAbandonEvents(
+    playerId: PlayerId,
+    reason: string,
+    ctx: EngineContext,
+    options: AbandonPlayerOptions,
+  ): DomainEvent[];
   apply(event: EventEnvelope): void;
   projectSnapshot(ctx: EngineContext): GameSnapshot;
   isTerminal(): boolean;
