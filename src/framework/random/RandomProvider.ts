@@ -17,11 +17,16 @@ export class SeededRandomProvider implements RandomProvider {
       throw new Error('maxInclusive must be >= minInclusive');
     }
     const span = maxInclusive - minInclusive + 1;
-    const t = (this.state += 0x6d2b79f5);
+    this.skipDraw();
+    const t = this.state;
     let r = Math.imul(t ^ (t >>> 15), 1 | t);
     r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
     const next = ((r ^ (r >>> 14)) >>> 0) / 4294967296;
     return minInclusive + Math.floor(next * span);
+  }
+
+  skipDraw(): void {
+    this.state += 0x6d2b79f5;
   }
 
   getState(): VersionedData {
@@ -61,13 +66,17 @@ export class ScriptedRandomProvider implements RandomProvider {
 
   nextInt(minInclusive: number, maxInclusive: number): number {
     const raw = this.values[this.index % this.values.length]!;
-    this.index += 1;
+    this.skipDraw();
     if (raw < minInclusive || raw > maxInclusive) {
       throw new Error(
         `Scripted value ${raw} outside [${minInclusive}, ${maxInclusive}]`,
       );
     }
     return raw;
+  }
+
+  skipDraw(): void {
+    this.index += 1;
   }
 
   getState(): VersionedData {

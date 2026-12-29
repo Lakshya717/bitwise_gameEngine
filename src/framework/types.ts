@@ -63,6 +63,8 @@ export interface PlayerSeat {
 
 export interface RandomProvider {
   nextInt(minInclusive: number, maxInclusive: number): number;
+  /** Move past one recorded draw without generating another value. */
+  skipDraw?(): void;
   /** Optional seed state for checkpoint/replay. */
   getState?(): VersionedData;
   setState?(state: VersionedData): void;

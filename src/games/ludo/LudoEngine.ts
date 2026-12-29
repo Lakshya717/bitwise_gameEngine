@@ -27,6 +27,8 @@ import { LUDO_ACTION, LUDO_EVENT, LUDO_PHASE } from './actions/types.js';
 
 export interface LudoEngineOptions {
   random: RandomProvider;
+  /** Draw the opening seat once, then follow the usual clockwise rotation. */
+  randomizeStart?: boolean;
   playerNames?: Partial<Record<LudoColor, string>>;
   /** Subset of colors in this match; default all four. */
   activeColors?: readonly LudoColor[];
@@ -60,15 +62,18 @@ export class LudoEngine implements GameEngine {
   private state: LudoInternalState = this.freshState();
 
   constructor(options: LudoEngineOptions) {
-    this.dice = new Dice(options.random);
     this.activeColors = resolveActiveLudoColors({
       ...(options.activeColors ? { activeColors: options.activeColors } : {}),
       ...(options.playerCount !== undefined ? { playerCount: options.playerCount } : {}),
     });
-    this.seats = this.activeColors.map((color, order) => ({
+    const count = this.activeColors.length;
+    const first = options.randomizeStart ? options.random.nextInt(0, count - 1) : 0;
+    // Capture the dice's initial RNG state after the opening draw for resets and replay.
+    this.dice = new Dice(options.random);
+    this.seats = this.activeColors.map((color, index) => ({
       id: color,
       displayName: options.playerNames?.[color] ?? capitalize(color),
-      order,
+      order: (index - first + count) % count,
     }));
   }
 
@@ -78,7 +83,7 @@ export class LudoEngine implements GameEngine {
 
   reset(): void {
     this.board.reset();
-    this.dice.clear();
+    this.dice.reset();
     this.state = this.freshState();
   }
 
@@ -180,14 +185,14 @@ export class LudoEngine implements GameEngine {
     switch (event.type) {
       case LUDO_EVENT.gameStarted:
         this.board.reset();
-        this.dice.clear();
+        this.dice.reset();
         this.state = this.freshState();
         break;
 
       case LUDO_EVENT.diceRolled: {
         const face = event.payload['face'] as number;
         const consecutiveSixes = event.payload['consecutiveSixes'] as number;
-        this.dice.setLastFace(face);
+        this.dice.applyRoll(face);
         this.state.diceFace = face;
         this.state.consecutiveSixes = consecutiveSixes;
         const color = event.payload['playerId'] as LudoColor;
